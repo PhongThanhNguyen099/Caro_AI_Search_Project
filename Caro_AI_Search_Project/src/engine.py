@@ -1,10 +1,9 @@
 # src/engine.py
 
+
 class CaroEngine:
     def __init__(self, size=15):
         self.size = size
-        # Khởi tạo bàn cờ trống với kích thước size x size
-        # 0: Trống, 1: Quân X (Người chơi/AI), 2: Quân O (Đối thủ)
         self.board = [[0 for _ in range(size)] for _ in range(size)]
 
     def is_valid_move(self, row, col):
@@ -18,45 +17,51 @@ class CaroEngine:
             return True
         return False
 
+    def _collect_line(self, row, col, player, dr, dc):
+        cells = [(row, col)]
+
+        r, c = row + dr, col + dc
+        while 0 <= r < self.size and 0 <= c < self.size and self.board[r][c] == player:
+            cells.append((r, c))
+            r += dr
+            c += dc
+
+        reverse_cells = []
+        r, c = row - dr, col - dc
+        while 0 <= r < self.size and 0 <= c < self.size and self.board[r][c] == player:
+            reverse_cells.append((r, c))
+            r -= dr
+            c -= dc
+
+        reverse_cells.reverse()
+        return reverse_cells + cells
+
+    def get_winning_line(self, row, col):
+        """Trả về toàn bộ chuỗi thắng đi qua nước đi cuối, hoặc danh sách rỗng nếu chưa thắng."""
+        player = self.board[row][col]
+        if player == 0:
+            return []
+
+        directions = [
+            (0, 1),
+            (1, 0),
+            (1, 1),
+            (1, -1),
+        ]
+
+        for dr, dc in directions:
+            line = self._collect_line(row, col, player, dr, dc)
+            if len(line) >= 5:
+                return line
+
+        return []
+
     def check_win(self, row, col):
         """
         Kiểm tra xem nước đi vừa rồi tại (row, col) có tạo thành 5 quân liên tiếp không.
         Kiểm tra 4 hướng: Ngang, Dọc, Chéo chính, Chéo phụ.
         """
-        player = self.board[row][col]
-        if player == 0:
-            return False
-
-        # Định nghĩa 4 hướng kiểm tra: (d_row, d_col)
-        directions = [
-            (0, 1),  # Ngang
-            (1, 0),  # Dọc
-            (1, 1),  # Chéo chính (\)
-            (1, -1)  # Chéo phụ (/)
-        ]
-
-        for dr, dc in directions:
-            count = 1  # Tính chính quân vừa đánh
-            
-            # Kiểm tra về một phía
-            r, c = row + dr, col + dc
-            while 0 <= r < self.size and 0 <= c < self.size and self.board[r][c] == player:
-                count += 1
-                r += dr
-                c += dc
-                
-            # Kiểm tra về phía ngược lại
-            r, c = row - dr, col - dc
-            while 0 <= r < self.size and 0 <= c < self.size and self.board[r][c] == player:
-                count += 1
-                r -= dr
-                c -= dc
-
-            # Theo luật "không chặn 2 đầu": chỉ cần đủ 5 quân trở lên là thắng
-            if count >= 5:
-                return True
-                
-        return False
+        return bool(self.get_winning_line(row, col))
 
     def reset_board(self):
         """Xóa bàn cờ để bắt đầu ván mới."""
@@ -64,6 +69,20 @@ class CaroEngine:
 
     def get_board(self):
         return self.board
+
+    def get_empty_cells(self):
+        empty_cells = []
+        for r in range(self.size):
+            for c in range(self.size):
+                if self.board[r][c] == 0:
+                    empty_cells.append((r, c))
+        return empty_cells
+
+    def is_board_full(self):
+        for row in self.board:
+            if 0 in row:
+                return False
+        return True
 
     def print_board(self):
         """Hiển thị bàn cờ đơn giản ra console."""

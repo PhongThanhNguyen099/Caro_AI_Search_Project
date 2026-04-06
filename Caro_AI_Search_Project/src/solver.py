@@ -1,13 +1,76 @@
 # src/solver.py
 import math
+import time
 from heuristic import HeuristicEvaluator
 
+
 class AlphaBetaSolver:
+    WIN_SCORE = 10_000_000
+    IMMEDIATE_WIN_PRIORITY = 12_000_000
+    IMMEDIATE_BLOCK_PRIORITY = 11_000_000
+
     def __init__(self, ai_player, depth=2):
         self.ai_player = ai_player
         self.human_player = 3 - ai_player
         self.depth = depth  # Level: 1=Easy, 2=Medium, 3=Hard
         self.evaluator = HeuristicEvaluator()
+        self.last_search_stats = self._build_empty_stats()
+
+    def _build_empty_stats(self):
+        return {
+            "nodes_visited": 0,
+            "elapsed_ms": 0.0,
+            "search_depth": 0,
+            "candidate_moves": 0,
+            "best_score": None,
+            "best_move": None,
+        }
+
+    def _reset_search_tracking(self):
+        self._nodes_visited = 0
+        self._max_depth_reached = 0
+        self.last_search_stats = self._build_empty_stats()
+
+    def _distance_to_center(self, engine, move):
+        center = (engine.size - 1) / 2
+        row, col = move
+        return abs(row - center) + abs(col - center)
+
+    def _is_immediate_win(self, engine, move, player):
+        row, col = move
+        engine.board[row][col] = player
+        is_win = engine.check_win(row, col)
+        engine.board[row][col] = 0
+        return is_win
+
+    def _terminal_score(self, winner, current_depth):
+        if winner == self.ai_player:
+            return self.WIN_SCORE - current_depth
+        return -self.WIN_SCORE + current_depth
+
+    def _score_move_for_ordering(self, engine, move, player):
+        opponent = 3 - player
+        row, col = move
+
+        if self._is_immediate_win(engine, move, player):
+            return self.IMMEDIATE_WIN_PRIORITY
+
+        if self._is_immediate_win(engine, move, opponent):
+            return self.IMMEDIATE_BLOCK_PRIORITY
+
+        engine.board[row][col] = player
+        attack_score = self.evaluator.evaluate_position(engine.board, engine.size, row, col, player)
+        engine.board[row][col] = 0
+
+        engine.board[row][col] = opponent
+        block_score = self.evaluator.evaluate_position(engine.board, engine.size, row, col, opponent)
+        engine.board[row][col] = 0
+
+        center_bonus = max(0, engine.size - self._distance_to_center(engine, move))
+        return int(attack_score + block_score * 1.15 + center_bonus)
+
+    def _order_moves(self, engine, moves, player):
+        return sorted(moves, key=lambda move: self._score_move_for_ordering(engine, move, player), reverse=True)
 
     def get_possible_moves(self, engine):
         """
@@ -17,82 +80,117 @@ class AlphaBetaSolver:
         board = engine.get_board()
         size = engine.size
         moves = set()
-        
+
         has_pieces = False
         for r in range(size):
             for c in range(size):
                 if board[r][c] != 0:
                     has_pieces = True
-                    # Tìm các ô trống lân cận
-                    for i in range(max(0, r-2), min(size, r+3)):
-                        for j in range(max(0, c-2), min(size, c+3)):
+                    for i in range(max(0, r - 2), min(size, r + 3)):
+                        for j in range(max(0, c - 2), min(size, c + 3)):
                             if board[i][j] == 0:
                                 moves.add((i, j))
-                                
-        # Nếu bàn cờ trống, đánh luôn giữa bàn
+
         if not has_pieces:
-            return [(size//2, size//2)]
-            
+            return [(size // 2, size // 2)]
+
         return list(moves)
 
-    def minimax(self, engine, depth, alpha, beta, is_maximizing, last_move):
+    def minimax(self, engine, depth, alpha, beta, is_maximizing, last_move, current_depth=0):
         """Thuật toán Minimax với Alpha-Beta Pruning."""
-        # Kiểm tra điều kiện dừng (thắng/thua hoặc hết độ sâu)
+        self._nodes_visited += 1
+        self._max_depth_reached = max(self._max_depth_reached, current_depth)
+
         if last_move:
-            r, c = last_move
-            if engine.check_win(r, c):
-                # Nếu người đi bước vừa rồi thắng
-                return (10000000 if not is_maximizing else -10000000)
-                
+            row, col = last_move
+            if engine.check_win(row, col):
+                winner = self.human_player if is_maximizing else self.ai_player
+                return self._terminal_score(winner, current_depth)
+
         if depth == 0:
             return self.evaluator.evaluate_board(engine, self.ai_player)
 
-        possible_moves = self.get_possible_moves(engine)
+        current_player = self.ai_player if is_maximizing else self.human_player
+        possible_moves = self._order_moves(engine, self.get_possible_moves(engine), current_player)
         if not possible_moves:
-            return 0 # Hòa
+            return 0
 
         if is_maximizing:
             max_eval = -math.inf
-            for r, c in possible_moves:
-                engine.board[r][c] = self.ai_player
-                eval_score = self.minimax(engine, depth - 1, alpha, beta, False, (r, c))
-                engine.board[r][c] = 0 # Hoàn tác (Backtrack)
+            for row, col in possible_moves:
+                engine.board[row][col] = self.ai_player
+                eval_score = self.minimax(engine, depth - 1, alpha, beta, False, (row, col), current_depth + 1)
+                engine.board[row][col] = 0
                 max_eval = max(max_eval, eval_score)
-                alpha = max(alpha, eval_score)
+                alpha = max(alpha, max_eval)
                 if beta <= alpha:
-                    break # Cắt tỉa nhánh
+                    break
             return max_eval
-        else:
-            min_eval = math.inf
-            for r, c in possible_moves:
-                engine.board[r][c] = self.human_player
-                eval_score = self.minimax(engine, depth - 1, alpha, beta, True, (r, c))
-                engine.board[r][c] = 0 # Hoàn tác
-                min_eval = min(min_eval, eval_score)
-                beta = min(beta, eval_score)
-                if beta <= alpha:
-                    break # Cắt tỉa nhánh
-            return min_eval
+
+        min_eval = math.inf
+        for row, col in possible_moves:
+            engine.board[row][col] = self.human_player
+            eval_score = self.minimax(engine, depth - 1, alpha, beta, True, (row, col), current_depth + 1)
+            engine.board[row][col] = 0
+            min_eval = min(min_eval, eval_score)
+            beta = min(beta, min_eval)
+            if beta <= alpha:
+                break
+        return min_eval
 
     def get_best_move(self, engine):
         """Hàm chính để gọi AI tìm nước đi tốt nhất."""
+        self._reset_search_tracking()
+        start_time = time.perf_counter()
+
         best_score = -math.inf
         best_move = None
         alpha = -math.inf
         beta = math.inf
-        
+
         possible_moves = self.get_possible_moves(engine)
-        
-        # Để AI thông minh hơn, ta có thể đánh giá nhanh và sắp xếp possible_moves
-        # ưu tiên những ô có điểm cao trước để Alpha-Beta cắt tỉa hiệu quả hơn.
-        
-        for r, c in possible_moves:
-            engine.board[r][c] = self.ai_player
-            score = self.minimax(engine, self.depth - 1, alpha, beta, False, (r, c))
-            engine.board[r][c] = 0
-            
+        candidate_count = len(possible_moves)
+
+        if not possible_moves:
+            elapsed_ms = (time.perf_counter() - start_time) * 1000
+            self.last_search_stats = {
+                "nodes_visited": 0,
+                "elapsed_ms": round(elapsed_ms, 3),
+                "search_depth": 0,
+                "candidate_moves": 0,
+                "best_score": None,
+                "best_move": None,
+            }
+            return None
+
+        ordered_moves = self._order_moves(engine, possible_moves, self.ai_player)
+
+        for row, col in ordered_moves:
+            engine.board[row][col] = self.ai_player
+
+            if engine.check_win(row, col):
+                best_move = (row, col)
+                best_score = self.WIN_SCORE - 1
+                engine.board[row][col] = 0
+                alpha = max(alpha, best_score)
+                break
+
+            score = self.minimax(engine, self.depth - 1, alpha, beta, False, (row, col), current_depth=1)
+            engine.board[row][col] = 0
+
             if score > best_score:
                 best_score = score
-                best_move = (r, c)
-                
+                best_move = (row, col)
+
+            alpha = max(alpha, best_score)
+
+        elapsed_ms = (time.perf_counter() - start_time) * 1000
+        self.last_search_stats = {
+            "nodes_visited": self._nodes_visited,
+            "elapsed_ms": round(elapsed_ms, 3),
+            "search_depth": self._max_depth_reached,
+            "candidate_moves": candidate_count,
+            "best_score": best_score if best_move is not None else None,
+            "best_move": best_move,
+        }
         return best_move
