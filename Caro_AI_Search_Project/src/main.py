@@ -21,13 +21,20 @@ def play_game_console(player1, player2, size=15):
         if current_agent is None:
             while True:
                 try:
-                    move = input(f"Player turn ({symbol}) - Enter coordinates (row col): ")
-                    r, c = map(int, move.split())
+                    move = input(f"Player turn ({symbol}) - Enter coordinates (row col, 0-{size-1}): ")
+                    parts = move.split()
+                    if len(parts) != 2:
+                        print(f"Error: Enter two numbers separated by space (e.g., '0 0')")
+                        continue
+                    r, c = map(int, parts)
+                    if not (0 <= r < size and 0 <= c < size):
+                        print(f"Error: Coordinates must be between 0 and {size-1}")
+                        continue
                     if engine.is_valid_move(r, c):
                         break
-                    print("Invalid move!")
+                    print("Error: That cell is already occupied!")
                 except ValueError:
-                    print("Invalid input format!")
+                    print("Error: Invalid input format! Enter two integers (e.g., '5 10')")
         else:
             print(f"Computer ({symbol}) is thinking...")
             move = current_agent.get_move(engine)
@@ -93,22 +100,41 @@ def build_parser():
 
 
 def run_from_args(args):
+    MAX_DEPTH = 3
+    
     if args.command == "gui":
         launch_gui()
     elif args.command == "console":
-        ai = AIAgent(player=2, depth=args.depth)
+        depth = args.depth
+        if depth < 1 or depth > MAX_DEPTH:
+            print(f"Error: Depth must be between 1 and {MAX_DEPTH} (got {depth})")
+            print("  1 = Easy (very fast)")
+            print("  2 = Medium (recommended)")
+            print("  3 = Hard (slow)")
+            print("  4 = Very Hard (very slow)")
+            return
+        ai = AIAgent(player=2, depth=depth)
         play_game_console(player1=None, player2=ai, size=args.size)
     elif args.command == "eval-random":
+        depth = args.depth
+        if depth < 1 or depth > MAX_DEPTH:
+            print(f"Error: Depth must be between 1 and {MAX_DEPTH} (got {depth})")
+            return
         run_level_vs_random(
-            search_depth=args.depth,
+            search_depth=depth,
             matches=args.matches,
             size=args.size,
             verbose=True,
         )
     elif args.command == "eval-levels":
+        depth1, depth2 = args.depth1, args.depth2
+        if depth1 < 1 or depth1 > MAX_DEPTH or depth2 < 1 or depth2 > MAX_DEPTH:
+            print(f"Error: Both depths must be between 1 and {MAX_DEPTH}")
+            print(f"  Got depth1={depth1}, depth2={depth2}")
+            return
         run_level_vs_level(
-            depth1=args.depth1,
-            depth2=args.depth2,
+            depth1=depth1,
+            depth2=depth2,
             matches=args.matches,
             size=args.size,
             verbose=True,

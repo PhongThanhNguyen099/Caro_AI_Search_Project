@@ -8,6 +8,7 @@ class AlphaBetaSolver:
     WIN_SCORE = 10_000_000
     IMMEDIATE_WIN_PRIORITY = 12_000_000
     IMMEDIATE_BLOCK_PRIORITY = 11_000_000
+    BLOCK_SCORE_WEIGHT = 1.15
 
     def __init__(self, ai_player, depth=2):
         self.ai_player = ai_player
@@ -15,6 +16,8 @@ class AlphaBetaSolver:
         self.depth = depth  # Level: 1=Easy, 2=Medium, 3=Hard
         self.evaluator = HeuristicEvaluator()
         self.last_search_stats = self._build_empty_stats()
+        self._nodes_visited = 0
+        self._max_depth_reached = 0
 
     def _build_empty_stats(self):
         return {
@@ -30,6 +33,16 @@ class AlphaBetaSolver:
         self._nodes_visited = 0
         self._max_depth_reached = 0
         self.last_search_stats = self._build_empty_stats()
+
+    def _store_search_stats(self, elapsed_ms, candidate_moves, best_score=None, best_move=None):
+        self.last_search_stats = {
+            "nodes_visited": self._nodes_visited,
+            "elapsed_ms": round(elapsed_ms, 3),
+            "search_depth": self._max_depth_reached,
+            "candidate_moves": candidate_moves,
+            "best_score": best_score if best_move is not None else None,
+            "best_move": best_move,
+        }
 
     def _distance_to_center(self, engine, move):
         center = (engine.size - 1) / 2
@@ -67,7 +80,7 @@ class AlphaBetaSolver:
         engine.board[row][col] = 0
 
         center_bonus = max(0, engine.size - self._distance_to_center(engine, move))
-        return int(attack_score + block_score * 1.15 + center_bonus)
+        return int(attack_score + block_score * self.BLOCK_SCORE_WEIGHT + center_bonus)
 
     def _order_moves(self, engine, moves, player):
         return sorted(moves, key=lambda move: self._score_move_for_ordering(engine, move, player), reverse=True)
@@ -153,14 +166,7 @@ class AlphaBetaSolver:
 
         if not possible_moves:
             elapsed_ms = (time.perf_counter() - start_time) * 1000
-            self.last_search_stats = {
-                "nodes_visited": 0,
-                "elapsed_ms": round(elapsed_ms, 3),
-                "search_depth": 0,
-                "candidate_moves": 0,
-                "best_score": None,
-                "best_move": None,
-            }
+            self._store_search_stats(elapsed_ms, candidate_count)
             return None
 
         ordered_moves = self._order_moves(engine, possible_moves, self.ai_player)
@@ -170,7 +176,7 @@ class AlphaBetaSolver:
 
             if engine.check_win(row, col):
                 best_move = (row, col)
-                best_score = self.WIN_SCORE - 1
+                best_score = self._terminal_score(self.ai_player, 1)
                 engine.board[row][col] = 0
                 alpha = max(alpha, best_score)
                 break
@@ -185,12 +191,5 @@ class AlphaBetaSolver:
             alpha = max(alpha, best_score)
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        self.last_search_stats = {
-            "nodes_visited": self._nodes_visited,
-            "elapsed_ms": round(elapsed_ms, 3),
-            "search_depth": self._max_depth_reached,
-            "candidate_moves": candidate_count,
-            "best_score": best_score if best_move is not None else None,
-            "best_move": best_move,
-        }
+        self._store_search_stats(elapsed_ms, candidate_count, best_score, best_move)
         return best_move
