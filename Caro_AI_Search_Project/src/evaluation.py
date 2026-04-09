@@ -85,13 +85,19 @@ def _format_side_report(side_report):
 def run_balanced_series(agent_a_factory, agent_b_factory, label_a, label_b, matches=10, size=15, verbose=True):
     first_leg = matches // 2
     second_leg = matches - first_leg
-    aggregate_a = _empty_side_aggregate(label_a)
-    aggregate_b = _empty_side_aggregate(label_b)
+    display_label_a = label_a
+    display_label_b = label_b
+    if label_a == label_b:
+        display_label_a = f"{label_a} (A)"
+        display_label_b = f"{label_b} (B)"
+
+    aggregate_a = _empty_side_aggregate(display_label_a)
+    aggregate_b = _empty_side_aggregate(display_label_b)
     game_logs = []
 
     if verbose:
         print(
-            f"=== STARTING EVALUATION: {label_a} vs {label_b} | "
+            f"=== STARTING EVALUATION: {display_label_a} vs {display_label_b} | "
             f"{matches} matches ({first_leg} first, {second_leg} second) ==="
         )
 
@@ -128,10 +134,10 @@ def run_balanced_series(agent_a_factory, agent_b_factory, label_a, label_b, matc
         game_logs.append(game_log)
 
         if verbose:
-            order_text = f"{label_a} starts first" if agent_a_starts else f"{label_a} starts second"
+            order_text = f"{display_label_a} starts first" if agent_a_starts else f"{display_label_a} starts second"
             print(
                 f"Game {game_index + 1}/{matches} | {order_text} | "
-                f"{label_a}: {outcome_a} | {label_b}: {outcome_b} | "
+                f"{display_label_a}: {outcome_a} | {display_label_b}: {outcome_b} | "
                 f"{result['moves_played']} turns"
             )
 
@@ -146,8 +152,8 @@ def run_balanced_series(agent_a_factory, agent_b_factory, label_a, label_b, matc
     return {
         "matches": matches,
         "size": size,
-        "label_a": label_a,
-        "label_b": label_b,
+        "label_a": display_label_a,
+        "label_b": display_label_b,
         "game_logs": game_logs,
         "side_a": side_a_report,
         "side_b": side_b_report,
