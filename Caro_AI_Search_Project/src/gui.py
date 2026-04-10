@@ -1463,6 +1463,8 @@ def main():
                     apply_move(match_state, player, move)
 
         if current_state == STATE_MENU:
+            if menu_view is None:
+                menu_view = build_menu_layout(menu_state, fonts)
             draw_menu(screen, fonts, menu_view)
         elif current_state == STATE_PLAYING and match_state is not None:
             render_play_screen(screen, fonts, match_state, panel_buttons)
